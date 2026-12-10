@@ -93,7 +93,7 @@
 <div class="adminPanel" id="visitorsPanel"><h3>گزارش بازدید</h3><p class="hint">این گزارش فقط رویدادهای ثبت‌شده در مرورگر فعلی را نشان می‌دهد؛ آمار واقعی همه بازدیدکنندگان به تحلیل‌گر سمت سرور نیاز دارد.</p><div class="tableWrap" id="visitorsTable"></div></div>
 <div class="adminPanel" id="worksPanel"><h3>افزودن نمونه‌کار</h3><form id="workForm"><div class="formGrid"><div class="field"><label>عنوان پروژه</label><input name="title" required></div><div class="field"><label>دسته‌بندی</label><input name="category" placeholder="مثلاً طراحی سایت"></div><div class="field full"><label>توضیحات</label><textarea name="description"></textarea></div><div class="field full"><label>تصویر نمونه‌کار</label><input type="file" name="image" accept="image/*"></div><div class="field full"><button class="btn primary">افزودن نمونه‌کار</button></div></div></form><div id="adminWorks" class="portfolioAdmin"></div></div>
 <div class="adminPanel" id="usersPanel"><h3>حساب‌های آزمایشی</h3><div id="usersTable"></div></div>
-<div class="notice">سفارش‌های ارسال‌شده از فرم آنلاین را در داشبورد Netlify و بخش Forms با نام darkbyte-orders مشاهده کن. جدول سفارش‌های داخل این پنل فقط داده‌های محلی همین مرورگر را نشان می‌دهد. آمار بازدید و کاربران نیز هنوز سراسری نیستند. هشدار امنیتی: این پنل صرفاً نمونه اولیه سمت مرورگر است. اطلاعات در localStorage ذخیره می‌شود و قابل مشاهده/ویرایش توسط کاربر فنی است. پیش از انتشار عمومی باید ورود مدیر، سطح دسترسی و داده‌ها در سرور امن پیاده‌سازی شوند.</div>
+<div class="notice">سفارش‌های آنلاین را در داشبورد Netlify > Forms > darkbyte-orders ببین. سفارش‌های آزمایشی ثبت‌شده هنگام بازکردن فایل روی رایانه، در جدول این پنل و فقط در همین مرورگر دیده می‌شوند. آمار بازدید و کاربران نیز هنوز سراسری نیستند. هشدار امنیتی: این پنل صرفاً نمونه اولیه سمت مرورگر است. اطلاعات در localStorage ذخیره می‌شود و قابل مشاهده/ویرایش توسط کاربر فنی است. پیش از انتشار عمومی باید ورود مدیر، سطح دسترسی و داده‌ها در سرور امن پیاده‌سازی شوند.</div>
 </div></section>
 
 <footer class="footer"><div class="wrap footerInner"><span>© تمامی حقوق این سایت متعلق به محمد صالح زمانیان است.</span><span>DARKBYTE · خدمات دیجیتال و فناوری</span><a href="#" onclick="openModal('adminModal');return false">ورود مدیر</a></div></footer>
@@ -112,7 +112,38 @@ function openModal(id){$('#'+id).classList.add('show')}function closeModal(id){$
 let visit=get('visits');visit.push({time:new Date().toLocaleString('fa-IR'),page:location.hash||'صفحه اصلی'});put('visits',visit);
 function switchAuth(mode){$('#accountLabel').textContent=mode==='phone'?'شماره موبایل':'آدرس ایمیل';$('#accountValue').type=mode==='phone'?'tel':'email';$('#accountValue').placeholder=mode==='phone'?'09xxxxxxxxx':'name@example.com';$$('.tabs button').forEach(b=>b.classList.remove('active'));event.currentTarget.classList.add('active')}
 $('#accountForm').addEventListener('submit',e=>{e.preventDefault();toast('ارسال OTP هنوز به سرویس پیامک/ایمیل متصل نیست.');});
-// فرم سفارش به‌صورت POST توسط Netlify Forms پردازش می‌شود؛ این سایت باید روی Netlify منتشر شده باشد.
+// ثبت سفارش: در نسخه آنلاین، ارسال واقعی به Netlify Forms انجام می‌شود؛ در پیش‌نمایش محلی، سفارش در همین مرورگر ذخیره می‌شود.
+const orderForm = document.getElementById('orderForm');
+if (orderForm) {
+  orderForm.addEventListener('submit', (e) => {
+    const fileInput = orderForm.querySelector('input[type="file"]');
+    const attached = fileInput && fileInput.files && fileInput.files[0];
+    if (attached && attached.size > 8 * 1024 * 1024) {
+      e.preventDefault();
+      toast('حجم فایل پیوست نباید بیشتر از ۸ مگابایت باشد.');
+      return;
+    }
+    // فایل محلی (file://) به Netlify دسترسی ندارد؛ برای اینکه کاربر بتواند فرم را آزمایش کند، در مرورگر ذخیره می‌کنیم.
+    if (location.protocol === 'file:') {
+      e.preventDefault();
+      const fd = new FormData(orderForm);
+      const order = {
+        id: 'DB-' + Date.now(),
+        name: fd.get('name'), phone: fd.get('phone'), email: fd.get('email'),
+        service: fd.get('service'), budget: fd.get('budget'), time: fd.get('time'),
+        details: fd.get('details'), createdAt: new Date().toLocaleString('fa-IR'),
+        attachmentName: attached ? attached.name : ''
+      };
+      const orders = get('orders');
+      orders.unshift(order);
+      put('orders', orders);
+      orderForm.reset();
+      toast('سفارش آزمایشی در همین مرورگر ذخیره شد. برای دریافت سفارش از دیگران، سایت را روی Netlify منتشر کن.');
+      return;
+    }
+    // روی سایت منتشرشده، ارسال عادی POST را به Netlify واگذار می‌کنیم.
+  });
+}
 function renderPortfolio(){let works=get('works');works.forEach(w=>{let el=document.createElement('article');el.className='card portfolioItem';el.innerHTML=`<div class="preview">${w.image?`<img src="${w.image}" style="width:100%;height:155px;object-fit:cover">`:'✧'}</div><div class="portfolioBody"><small>${escapeHtml(w.category||'PROJECT')}</small><h3>${escapeHtml(w.title)}</h3><p>${escapeHtml(w.description||'')}</p></div>`;$('#portfolioGrid').appendChild(el);});}
 function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 renderPortfolio();
